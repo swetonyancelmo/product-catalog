@@ -40,6 +40,7 @@ public class ProductService {
     @Transactional(readOnly = true)
     public ProductResponse findById(Long id) {
         log.info("Buscando produto id={} diretamente no PostgreSQL...", id);
+        log.info(String.valueOf(System.nanoTime()));
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado"));
         return ProductResponse.fromEntity(product);
