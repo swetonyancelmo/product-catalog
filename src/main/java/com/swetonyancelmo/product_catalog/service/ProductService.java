@@ -7,6 +7,9 @@ import com.swetonyancelmo.product_catalog.exception.ResourceNotFoundException;
 import com.swetonyancelmo.product_catalog.repository.ProductRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +17,7 @@ import java.util.List;
 
 
 @Service
+@CacheConfig(cacheNames = "products")
 public class ProductService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductService.class);
@@ -37,12 +41,18 @@ public class ProductService {
         return ProductResponse.fromEntity(saved);
     }
 
+    @Cacheable(key = "#id")
     @Transactional(readOnly = true)
     public ProductResponse findById(Long id) {
-        log.info("Buscando produto id={} diretamente no PostgreSQL...", id);
-        log.info(String.valueOf(System.nanoTime()));
+        long startTime = System.nanoTime();
+        log.info("CACHE MISS! Buscando produto id={} diretamente no PostgreSQL...", id);
+
         Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado"));
+                .orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado com ID: " + id));
+
+        long elapsedMs = (System.nanoTime() - startTime) / 1_000_000;
+        log.info("Consulta ao PostgreSQL para id={} concluída em {} ms", id, elapsedMs);
+
         return ProductResponse.fromEntity(product);
     }
 
@@ -54,9 +64,10 @@ public class ProductService {
                 .collect(java.util.stream.Collectors.toList());
     }
 
+    @CacheEvict(key = "#id")
     @Transactional
     public ProductResponse update(Long id, ProductRequest request) {
-        log.info("Atualizando produto id={} no PostgreSQL...", id);
+        log.info("Atualizando produto id={} no PostgreSQL e invalidando cache...", id);
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado com ID: " + id));
 
@@ -71,9 +82,10 @@ public class ProductService {
         return ProductResponse.fromEntity(updated);
     }
 
+    @CacheEvict(key = "#id")
     @Transactional
     public void delete(Long id) {
-        log.info("Excluindo produto id={} no PostgreSQL...", id);
+        log.info("Excluindo produto id={} no PostgreSQL e invalidando cache...", id);
         if (!productRepository.existsById(id)) {
             throw new ResourceNotFoundException("Produto não encontrado com ID: " + id);
         }
